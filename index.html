@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="ar">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>Test</title>
+  <style>
+    html,body {
+      margin:0;
+      height:100%;
+      background:#000;
+      overflow:hidden;
+    }
+    canvas { display:block; width:100%; height:100%; }
+  </style>
+</head>
+<body>
+  <script src="https://unpkg.com/three@0.158.0/build/three.min.js"></script>
+  <script>
+  // إعداد المشهد
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+  camera.position.z = 3;
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(0.75);
+  document.body.appendChild(renderer.domElement);
+
+  // إضاءة بسيطة
+  const light = new THREE.DirectionalLight(0xffffff, 0.8);
+  light.position.set(1,1,2);
+  scene.add(light);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+  // هندسة وماتريال شبيه بالمجسم الأصلي
+  const geometry = new THREE.IcosahedronGeometry(1, 2);
+  const uniforms = { time: { value: 0 } };
+
+  const material = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: `
+      uniform float time;
+      varying float vNoise;
+      float n(vec3 p){
+        return sin(p.x*2.0 + time*0.7)*0.3
+             + cos(p.y*2.2 - time*0.5)*0.25
+             + sin((p.z+p.x)*1.6 + time*0.4)*0.2;
+      }
+      void main(){
+        vNoise = n(position*1.1);
+        vec3 newPos = position + normal * vNoise * 0.22;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(newPos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      precision mediump float;
+      varying float vNoise;
+      uniform float time;
+      void main(){
+        float t = sin(time*0.25)*0.5+0.5;
+        vec3 a = vec3(0.0,0.7,0.7);
+        vec3 b = vec3(0.8,0.2,0.6);
+        vec3 c = mix(a,b,t);
+        c += vNoise*0.25;
+        gl_FragColor = vec4(clamp(c,0.0,1.0),1.0);
+      }
+    `,
+    flatShading: false
+  });
+
+  const mesh = new THREE.Mesh(geometry, material);
+  scene.add(mesh);
+
+  // تعديل الحجم عند تغيير الاتجاه
+  window.addEventListener('resize', ()=>{
+    camera.aspect = innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  let then = performance.now();
+  const fps = 25;
+  const frameInterval = 1000/fps;
+
+  function animate(now){
+    requestAnimationFrame(animate);
+    const delta = now - then;
+    if(delta < frameInterval) return;
+    then = now;
+    uniforms.time.value += 0.03;
+    mesh.rotation.y += 0.004;
+    mesh.rotation.x += 0.002;
+    renderer.render(scene,camera);
+  }
+  animate();
+  </script>
+</body>
+</html>
